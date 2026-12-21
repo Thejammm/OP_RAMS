@@ -482,6 +482,9 @@ body.ras-render #raActions{left:-99999px;}
 .sig-value{font-size:13px;font-weight:600;margin-top:3px;outline:none;min-height:20px;}
 .sig-value:focus{background:var(--ui-accent-light);border-radius:3px;}
 @media(max-width:700px){.sig-grid{grid-template-columns:1fr 1fr;}}
+/* RA sign-off only: five boxes (Review date added). The MS row stays at four. */
+.sig-grid.sig-grid-5{grid-template-columns:repeat(5,1fr);}
+@media(max-width:700px){.sig-grid.sig-grid-5{grid-template-columns:1fr 1fr;}}
 
 /* H1 / H2 in sheet */
 .sheet h1{font-size:20px;font-weight:700;color:var(--primary);margin:14px 0 8px;}
@@ -910,11 +913,12 @@ body.pdf-render .coshh-add,body.pdf-render .coshh-codes td.del{display:none !imp
 
         <!-- Sign-off -->
         <section>
-          <div class="sig-grid">
+          <div class="sig-grid sig-grid-5">
             <div class="sig"><div class="label">Assessor</div><div class="sig-value" contenteditable="true" data-persist data-key="ra.sig.assessor.1">Add Name</div></div>
             <div class="sig"><div class="label">Position</div><div class="sig-value" contenteditable="true" data-persist data-key="ra.sig.position.1">Add Position</div></div>
             <div class="sig"><div class="label">Signed</div><div class="sig-value" contenteditable="true" data-persist data-key="ra.sig.signed.1">Add Signature</div></div>
             <div class="sig"><div class="label">Date</div><div class="sig-value" contenteditable="true" data-persist data-key="ra.sig.date.1">Add Date</div></div>
+            <div class="sig"><div class="label">Review date</div><div class="sig-value" contenteditable="true" data-persist data-key="ra.sig.review.1">Add Date</div></div>
           </div>
         </section>
 
@@ -12197,6 +12201,7 @@ function _wordRa(tab){
   const D = window.docx, W = WORD_W_LANDSCAPE;
   const kids = [];
   const q4 = Math.floor(W / 4), q4s = [q4, q4, q4, W - 3 * q4];
+  const q5 = Math.floor(W / 5), q5s = [q5, q5, q5, q5, W - 4 * q5];
   $$("#raForms .form-page", tab).forEach((page, idx) => {
     if(idx) kids.push(_wBreak());
     kids.push.apply(kids, _wLetterhead(tab, W));
@@ -12309,10 +12314,10 @@ function _wordRa(tab){
     }
 
     // Sign-off
-    const sig = [["Assessor", "ra.sig.assessor."], ["Position", "ra.sig.position."], ["Signed", "ra.sig.signed."], ["Date", "ra.sig.date."]];
+    const sig = [["Assessor", "ra.sig.assessor."], ["Position", "ra.sig.position."], ["Signed", "ra.sig.signed."], ["Date", "ra.sig.date."], ["Review date", "ra.sig.review."]];
     kids.push(_wGap());
     kids.push(_wTable([new D.TableRow({ children: sig.map((x, i) =>
-      _wCell([_wP(x[0], { caps: true, size: 14, color: WORD_MUTED, after: 20 }), _wP(_wKeyStart(page, x[1]) || " ", { bold: true, size: 19 })], { w: q4s[i], fill: WORD_PALE })) })], q4s));
+      _wCell([_wP(x[0], { caps: true, size: 14, color: WORD_MUTED, after: 20 }), _wP(_wKeyStart(page, x[1]) || " ", { bold: true, size: 19 })], { w: q5s[i], fill: WORD_PALE })) })], q5s));
   });
 
   const so = tab.querySelector(".signoff-ra");
@@ -12772,6 +12777,26 @@ window.exportPDF = async function(){
 /* ════════════════════════════════════════════════════════════════════
    RESTORE PASS
    ════════════════════════════════════════════════════════════════════ */
+/* RA sign-off: Review date box. #raForms persists its innerHTML, so an RA
+   saved before this box existed restores with four boxes. Add the fifth
+   after the restore pass, keyed to the same page number as that page's
+   Date box, then restore its own saved value. Additive: no SCHEMA_VERSION
+   bump, no other key touched. */
+function ensureRaReviewBoxes(){
+  $$("#raForms .form-page .sig-grid").forEach(grid=>{
+    const date = grid.querySelector('[data-key^="ra.sig.date."]');
+    if(!date) return;
+    grid.classList.add("sig-grid-5");
+    if(grid.querySelector('[data-key^="ra.sig.review."]')) return;
+    const n = date.getAttribute("data-key").replace("ra.sig.date.", "");
+    const box = document.createElement("div");
+    box.className = "sig";
+    box.innerHTML = '<div class="label">Review date</div><div class="sig-value" contenteditable="true" data-persist data-key="ra.sig.review.' + n + '">Add Date</div>';
+    date.closest(".sig").after(box);
+    restoreField(box.querySelector(".sig-value"));
+  });
+}
+
 function restoreAll(){
   // Containers nest: #raForms holds the hazards tbody, #msPages holds the
   // sequence tbodies. Restoring a parent replaces its innerHTML, which
@@ -14013,6 +14038,7 @@ document.addEventListener("DOMContentLoaded", ()=>{
   wireBrandPanel();
   purgeStaleStructureIfNeeded();
   restoreAll();
+  ensureRaReviewBoxes();
   coshhInit();
   // Self-heal: if any PPE checklist ended up empty after restore, re-seed it.
   $$(".ppe-checks").forEach(checks=>{
