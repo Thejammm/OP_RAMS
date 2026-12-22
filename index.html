@@ -10415,7 +10415,7 @@ function renderArrangements(page){
     + (have.length
         ? '<div class="arr-head">What we already have in place</div><ul class="arr-list">'
           + have.map(i => '<li><span class="arr-kind">' + escapeHtml(i.kind) + '</span><span>'
-              + escapeHtml(i.text)
+              + escapeHtml(_raDoneText(i))
               + (i.done ? ' <span class="arr-done">Completed ' + escapeHtml(_raDoneFmt(i.done)) + '</span>' : '')
               + '</span></li>').join("")
           + '</ul>'
@@ -10494,6 +10494,15 @@ function _raDoneFmt(v){
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v || "");
   return m ? (m[3] + "/" + m[2] + "/" + m[1]) : (v || "");
 }
+/* Many notes open "To be confirmed by <client>:". Beside "Completed" that
+   contradicts itself, so a completed note is shown without it. Display only:
+   the note keeps its words, so Undo brings them back and Compass, which keys
+   on the note, still matches it. */
+function _raDoneText(i){
+  if(!i.done) return i.text;
+  const t = i.text.replace(/^To be confirmed by [^:]{1,60}:\s*/i, "");
+  return t ? t.charAt(0).toUpperCase() + t.slice(1) : i.text;
+}
 function _raAllDone(){
   const out = [];
   $$("#raForms .form-page").forEach(page => {
@@ -10511,7 +10520,7 @@ function _raDoneHtml(){
     + done.map((i, n) => '<li data-d="' + n + '">'
         + '<span class="act-haz">Hazard ' + i.hazardNo + '</span>'
         + '<span class="arising-text"><span class="arr-kind">' + escapeHtml(i.kind) + '</span>'
-        +   escapeHtml(i.text)
+        +   escapeHtml(_raDoneText(i))
         +   (i.hazard ? '<span class="arising-haz">' + escapeHtml(i.hazard) + '</span>' : '')
         + '</span>'
         + '<span class="arr-done">Completed ' + escapeHtml(_raDoneFmt(i.done)) + '</span>'

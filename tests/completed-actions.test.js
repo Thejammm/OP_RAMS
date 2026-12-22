@@ -87,6 +87,11 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     const s0 = await state();
     check("snippet: at least two outstanding, none completed", s0.todo.length >= 2 && !s0.done.length, JSON.stringify(s0.todo));
     const first = s0.todo[0], n0 = s0.todo.length;
+    // A completed note is shown without its "To be confirmed by <client>:" opening.
+    const OPENING = /^To be confirmed by [^:]+:\s*/i;
+    const plain = t => { const x = t.replace(OPENING, ""); return x.charAt(0).toUpperCase() + x.slice(1); };
+    const shown = plain(first);
+    check("snippet: the note to complete has the opening", OPENING.test(first), first);
 
     // ── Now in place, by mouse ──
     await tab("actions");
@@ -94,8 +99,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     s = await state();
     check("done: one fewer outstanding, count follows", s.todo.length === n0 - 1 && s.listed === n0 - 1 && s.badge === String(n0 - 1), JSON.stringify(s));
     check("done: note stamped with today, yyyy-mm-dd", s.stamps.length === 1 && s.stamps[0] === iso, s.stamps.join());
-    check("done: Completed list has it, dated, with Undo", s.done.length === 1 && s.undo === 1 && s.done[0].includes(first) && s.done[0].includes(TAG), s.done.join());
-    check("done: assessment shows it as completed", s.tags.length === 1 && s.tags[0].includes(first) && s.tags[0].includes(TAG), s.tags.join());
+    check("done: Completed list has it, dated, with Undo", s.done.length === 1 && s.undo === 1 && s.done[0].includes(shown) && !/to be confirmed/i.test(s.done[0]) && s.done[0].includes(TAG), s.done.join());
+    check("done: assessment shows it as completed", s.tags.length === 1 && s.tags[0].includes(shown) && !/to be confirmed/i.test(s.tags[0]) && s.tags[0].includes(TAG), s.tags.join());
     await shot("actions-one-done");
     await tab("ra");
     await page.$eval("#raForms [data-arr] .arr-done", e => e.scrollIntoView({ block: "center" }));
@@ -129,6 +134,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
       const zip = await JSZip.loadAsync(Buffer.from(b64, "base64"));
       const text = (await zip.file("word/document.xml").async("string")).replace(/<[^>]+>/g, "");
       check("Word: says " + TAG + " once", text.split(TAG).length === 2, "found " + (text.split(TAG).length - 1));
+      check("Word: completed note has lost its opening", text.includes(shown.replace(/&/g, "&amp;")) && !/to be confirmed by/i.test(text));
     }
 
     // ── PDF: what html2canvas is given ──
@@ -168,7 +174,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     const second = await page.$$eval("#actionsBody .is-done li .arising-text", e => e[1].textContent);
     await (await page.$$("#actionsBody .arising-undo"))[1].click();
     s = await state();
-    check("undo picks the right note", s.todo.length === 1 && second.includes(s.todo[0]), second + " / " + s.todo.join());
+    check("undo picks the right note", s.todo.length === 1 && second.includes(plain(s.todo[0])), second + " / " + s.todo.join());
 
     // ── swap in the note editor clears the stamp, and swapping back leaves it plain ──
     await tab("ra");
