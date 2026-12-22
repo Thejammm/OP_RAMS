@@ -300,7 +300,7 @@ const SDS = [
       try { await window.exportWord(); } finally { window._wSave = real; }
       return got;
     });
-    check("RA Word export unaffected", ra && /-RA-\d{4}-\d{2}-\d{2}\.docx$/.test(ra), String(ra));
+    check("RA Word export still made, under its RA_ name (22 December 2026)", ra && /^RA_.+\.docx$/.test(ra), String(ra));
 
     check("no page errors", errors.length === 0, errors.join(" || ").slice(0, 400));
   } catch(e){

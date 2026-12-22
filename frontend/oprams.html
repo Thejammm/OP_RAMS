@@ -12074,6 +12074,26 @@ const WORD_MARGIN = 567;                 // 10mm, as the PDF
 const WORD_W_LANDSCAPE = 16838 - 2 * WORD_MARGIN;
 const WORD_W_PORTRAIT  = 11906 - 2 * WORD_MARGIN;
 
+/* The name an exported PDF or Word file is saved under (22 December 2026).
+   Risk assessment: RA_<task name> <reference>_<assessment date>, for example
+   "RA_Concrete pour RA-12_22-12-2026.pdf". The date is the one in the Date box
+   at the top of the assessment, with hyphens because Windows will not take a
+   slash. A part that has not been filled in is left out, never guessed.
+   Method statement and COSHH keep brand-MS-date and brand-COSHH-date. */
+function exportFileName(tabId, ext){
+  if(tabId === "tab-ra"){
+    const clean = s => String(s || "").replace(/[<>:"\/\\|?*\u0000-\u001f]+/g, " ").replace(/\s+/g, " ").trim();
+    const short = (s, n) => s.length <= n ? s : s.slice(0, n + 1).replace(/\s+\S*$/, "").slice(0, n).trim();
+    const d = _raDocRef();
+    const ref = d.ref === "no reference set" ? "" : short(clean(d.ref), 40);
+    const what = [short(clean(d.task), 80), ref].filter(Boolean).join(" ") || "No reference";
+    return ["RA", what, d.date.replace(/\//g, "-")].filter(Boolean).join("_") + "." + ext;
+  }
+  const tabName = tabId === "tab-ms" ? "MS" : tabId === "tab-coshh" ? "COSHH" : tabId;
+  const brandSlug = (localStorage.getItem("brand.name") || "AHS").replace(/[^A-Za-z0-9]+/g, "").slice(0, 24) || "AHS";
+  return brandSlug + "-" + tabName + "-" + new Date().toISOString().slice(0, 10) + "." + ext;
+}
+
 function _wSave(blob, name){
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
@@ -12480,9 +12500,7 @@ window.exportWord = async function(){
     _wApplyBrand();
     const doc = activeTab.id === "tab-ra" ? _wordRa(activeTab) : activeTab.id === "tab-coshh" ? _wordCoshh(activeTab) : _wordMs(activeTab);
     const blob = await window.docx.Packer.toBlob(doc);
-    const tabName = activeTab.id === "tab-ra" ? "RA" : activeTab.id === "tab-coshh" ? "COSHH" : "MS";
-    const brandSlug = (localStorage.getItem("brand.name") || "AHS").replace(/[^A-Za-z0-9]+/g, "").slice(0, 24) || "AHS";
-    _wSave(blob, brandSlug + "-" + tabName + "-" + new Date().toISOString().slice(0, 10) + ".docx");
+    _wSave(blob, exportFileName(activeTab.id, "docx"));
     toast("Word document saved — everything in it can be edited");
   } catch (err){
     console.error(err);
@@ -12829,9 +12847,7 @@ window.exportPDF = async function(){
 
     stampPdfFooters(pdf, activeTab);
 
-    const tabName = activeTab.id === "tab-ra" ? "RA" : (activeTab.id === "tab-ms" ? "MS" : (activeTab.id === "tab-coshh" ? "COSHH" : activeTab.id));
-    const brandSlug = (localStorage.getItem("brand.name") || "AHS").replace(/[^A-Za-z0-9]+/g,"").slice(0,24) || "AHS";
-    pdf.save(brandSlug + "-" + tabName + "-" + new Date().toISOString().slice(0,10) + ".pdf");
+    pdf.save(exportFileName(activeTab.id, "pdf"));
     toast(nFields
       ? "PDF saved \u2014 " + nFields + " blank" + (nFields === 1 ? "" : "s") + " you can type into"
       : "PDF saved");
