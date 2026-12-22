@@ -343,6 +343,11 @@ body.ras-render #raActions{left:-99999px;}
   letter-spacing:.06em;color:var(--text-muted);}
 .arr-wrap.todo .arr-head{background:var(--warning);}
 .arr-wrap.todo .arr-kind{color:var(--warning);}
+/* A note marked done on Actions arising says so, with the date (22 December 2026). Prints. */
+.arr-done{display:inline-block;margin-left:8px;padding:0 7px;border-radius:9px;background:var(--success-bg);
+  border:1px solid var(--success-brd);color:var(--success);font-size:10px;font-weight:700;line-height:1.6;white-space:nowrap;}
+.arising-list.is-done .act-haz{color:var(--success);}
+.arising-list.is-done .arr-done{margin-left:0;}
 
 /* Risk pills — fixed width so LOW / MEDIUM / HIGH all sit the same size and
    the wording beside them starts on one vertical line. 64px is MEDIUM's
@@ -10338,7 +10343,7 @@ function toggleNoteEditor(tr){
     }));
     $$(".ne-flip", list).forEach(btn => btn.addEventListener("click", () => {
       const n = _raNotes(tr).filter(x => x.textContent.trim())[+btn.closest(".ne-item").dataset.i];
-      if(n) n.setAttribute("data-status", n.getAttribute("data-status") === "todo" ? "have" : "todo");
+      if(n){ n.setAttribute("data-status", n.getAttribute("data-status") === "todo" ? "have" : "todo"); n.removeAttribute("data-done"); }
       _raNoteChanged(tr); paintList();
     }));
   };
@@ -10381,7 +10386,7 @@ function _raGather(page){
       const t = n.textContent.trim();
       if(!t) return;
       const item = { kind: n.getAttribute("data-kind") || "", text: t, hazard: hazard,
-                     hazardNo: rowNo, el: n, tr: tr };
+                     hazardNo: rowNo, el: n, tr: tr, done: n.getAttribute("data-done") || "" };
       (n.getAttribute("data-status") === "todo" ? todo : have).push(item);
     });
   });
@@ -10410,7 +10415,9 @@ function renderArrangements(page){
     + (have.length
         ? '<div class="arr-head">What we already have in place</div><ul class="arr-list">'
           + have.map(i => '<li><span class="arr-kind">' + escapeHtml(i.kind) + '</span><span>'
-              + escapeHtml(i.text) + '</span></li>').join("")
+              + escapeHtml(i.text)
+              + (i.done ? ' <span class="arr-done">Completed ' + escapeHtml(_raDoneFmt(i.done)) + '</span>' : '')
+              + '</span></li>').join("")
           + '</ul>'
         : '')
     + pointer
@@ -10473,6 +10480,47 @@ function _raDocRef(){
    where they wait to be raised as actions in Compass, and "Now in place" is
    the other half of the loop, moving one onto the assessment once it is done.
    ════════════════════════════════════════════════════════════════════ */
+/* Completed actions (Simon, 22 December 2026). "Now in place" used to move a note
+   onto the assessment with nothing to say it had been an action or when it was
+   closed, so a done action still read as an open one. It now stamps the note
+   with the day it was done (data-done, yyyy-mm-dd). The assessment shows
+   "Completed dd/mm/yyyy" beside it, Actions arising keeps it in a Completed
+   list with an Undo, and Send to Compass carries the date. */
+function _raToday(){
+  const d = new Date(), p = n => String(n).padStart(2, "0");
+  return d.getFullYear() + "-" + p(d.getMonth() + 1) + "-" + p(d.getDate());
+}
+function _raDoneFmt(v){
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(v || "");
+  return m ? (m[3] + "/" + m[2] + "/" + m[1]) : (v || "");
+}
+function _raAllDone(){
+  const out = [];
+  $$("#raForms .form-page").forEach(page => {
+    _raGather(page).have.forEach(i => { if(i.done) out.push(i); });
+  });
+  return out;
+}
+function _raDoneHtml(){
+  const done = _raAllDone();
+  if(!done.length) return "";
+  return '<div class="dra-card"><h2>Completed</h2>'
+    + '<p class="dra-sub">Actions marked done. Each one now shows on the assessment under '
+    + '<strong>What we already have in place</strong>, with the date it was completed.</p>'
+    + '<ul class="arising-list is-done">'
+    + done.map((i, n) => '<li data-d="' + n + '">'
+        + '<span class="act-haz">Hazard ' + i.hazardNo + '</span>'
+        + '<span class="arising-text"><span class="arr-kind">' + escapeHtml(i.kind) + '</span>'
+        +   escapeHtml(i.text)
+        +   (i.hazard ? '<span class="arising-haz">' + escapeHtml(i.hazard) + '</span>' : '')
+        + '</span>'
+        + '<span class="arr-done">Completed ' + escapeHtml(_raDoneFmt(i.done)) + '</span>'
+        + '<button type="button" class="btn btn-outline btn-sm arising-undo" '
+        +   'title="Not done after all. Put it back as still to arrange.">Undo</button>'
+        + '</li>').join("")
+    + '</ul></div>';
+}
+
 function _raAllTodo(){
   const out = [];
   $$("#raForms .form-page").forEach(page => {
@@ -10509,7 +10557,8 @@ function _raArisingHtml(items){
   if(!items.length){
     return head + '<div class="dra-card"><p class="dra-sub" style="margin:0;">Nothing outstanding. '
       + 'Anything you mark as still to arrange on a hazard row turns up here.</p>'
-      + '<div class="arising-foot"><button type="button" class="btn btn-outline arising-compass" title="A small file of every note on this assessment, for Compass to put against the risk">Send to Compass</button></div></div>';
+      + '<div class="arising-foot"><button type="button" class="btn btn-outline arising-compass" title="A small file of every note on this assessment, for Compass to put against the risk">Send to Compass</button></div></div>'
+      + _raDoneHtml();
   }
 
   const meta = [["Risk assessment", d.ref], ["Task or activity", d.task],
@@ -10537,7 +10586,8 @@ function _raArisingHtml(items){
     +   '<button type="button" class="btn btn-outline arising-copy">Copy to clipboard</button>'
     +   '<button type="button" class="btn btn-outline arising-compass" title="A small file of every note on this assessment, for Compass to put against the risk">Send to Compass</button>'
     +   '<span class="dra-prog" style="margin-left:auto;">' + items.length + ' outstanding</span>'
-    + '</div></div>';
+    + '</div></div>'
+    + _raDoneHtml();
 }
 
 /* ── Send to Compass (Simon, 6 November 2026) ──
@@ -10557,8 +10607,9 @@ function raCompassFile(){
       no += 1;
       const hazCell = tr.querySelector("td .editable");
       const hazard = hazCell ? hazCell.textContent.trim() : "";
-      const notes = _raNotes(tr).map(n => ({ kind: n.getAttribute("data-kind") || "", text: n.textContent.trim(),
-        status: n.getAttribute("data-status") === "todo" ? "todo" : "have" })).filter(n => n.text);
+      const notes = _raNotes(tr).map(n => Object.assign({ kind: n.getAttribute("data-kind") || "", text: n.textContent.trim(),
+        status: n.getAttribute("data-status") === "todo" ? "todo" : "have" },
+        (n.getAttribute("data-status") !== "todo" && n.getAttribute("data-done")) ? { done: n.getAttribute("data-done") } : {})).filter(n => n.text);
       if(notes.length) hazards.push({ no: no, hazard: hazard, notes: notes });
     });
   });
@@ -10589,8 +10640,18 @@ function _wireArisings(host){
     const it = items[+btn.closest("li").dataset.n];
     if(!it) return;
     it.el.setAttribute("data-status", "have");
+    it.el.setAttribute("data-done", _raToday());
     _raNoteChanged(it.tr);
-    toast("Moved to what we already have in place");
+    toast("Marked completed. It now shows on the assessment as in place");
+  }));
+  const done = _raAllDone();
+  $$(".arising-undo", host).forEach(btn => btn.addEventListener("click", () => {
+    const it = done[+btn.closest("li").dataset.d];
+    if(!it) return;
+    it.el.setAttribute("data-status", "todo");
+    it.el.removeAttribute("data-done");
+    _raNoteChanged(it.tr);
+    toast("Put back as still to arrange");
   }));
   const pdf = host.querySelector(".arising-pdf");
   if(pdf) pdf.addEventListener("click", () => raActionsSheet(items));
